@@ -31,7 +31,8 @@ namespace BonusCalcListener.Gateway
         /// <summary>
         /// Unarchives the operative.
         /// </summary>
-        /// <returns>true if the operative is now active; false if they don't exist.</returns>
+        /// <returns>true once the operative is active.</returns>
+        /// <exception cref="InvalidOperationException">The operative does not exist in bonuscalc.</exception>
         public async Task<bool> ActivateOperative(string operativePayrollId)
         {
             var operative = await _context.Operatives
@@ -40,8 +41,7 @@ namespace BonusCalcListener.Gateway
 
             if (operative == null)
             {
-                _logger.LogWarning("Could not unarchive operative {OperativePrn} because they do not exist in bonuscalc", operativePayrollId);
-                return false;
+                throw new InvalidOperationException($"Could not unarchive operative {operativePayrollId} because they do not exist in bonuscalc");
             }
 
             operative.IsArchived = false;

@@ -79,27 +79,20 @@ namespace BonusCalcListener.Tests.Gateway
         }
 
         [Test]
-        public async Task ReturnsFalseAndLogsWarningIfOperativeNotFound()
+        public async Task ThrowsIfOperativeNotFound()
         {
             // Arrange
             await ArchiveOperative("123456");
 
             // Act
-            var result = await _classUnderTest.ActivateOperative("MISSING").ConfigureAwait(false);
+            Func<Task> act = () => _classUnderTest.ActivateOperative("MISSING");
 
             // Assert
-            result.Should().BeFalse();
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Could not unarchive operative MISSING because they do not exist in bonuscalc");
 
             var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
             operative.IsArchived.Should().BeTrue();
-
-            _loggerMock.Verify(logger => logger.Log(
-                    It.Is<LogLevel>(logLevel => logLevel == LogLevel.Warning),
-                    It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((@object, @type) => @object.ToString() == "Could not unarchive operative MISSING because they do not exist in bonuscalc"),
-                    It.IsAny<Exception>(),
-                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-                Times.Once);
         }
 
         private async Task ArchiveOperative(string operativeId)
