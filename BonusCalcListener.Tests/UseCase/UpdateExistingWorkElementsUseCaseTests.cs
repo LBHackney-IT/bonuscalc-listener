@@ -313,16 +313,11 @@ namespace BonusCalcListener.Tests.UseCase
         }
 
         [Test]
-        public void ShouldAddPayElementIfOperativeIsArchivedButHasTimesheet()
+        public void ShouldNotUnarchiveOperativeIfNotArchived()
         {
             // Arrange
-            var timesheet = BonusCalcTestDataFactory.ValidTimesheet();
-
-            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
-                .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
-
             _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
-                .Returns(Task.FromResult<Timesheet>(timesheet));
+                .Returns(Task.FromResult<Timesheet>(BonusCalcTestDataFactory.ValidTimesheet()));
 
             _mockPayElementsMapper.Setup(pem => pem.BuildPayElement(It.IsAny<WorkOrderOperativeSmvData>()))
                 .Returns(_mockPayElement.Object);
@@ -331,22 +326,70 @@ namespace BonusCalcListener.Tests.UseCase
             Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
 
             // Assert
+            _operativesGatewayMock.Verify(g => g.ActivateOperative(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldUnarchiveOperativeAndAddPayElementIfArchivedOperativeHasTimesheet()
+        {
+            // Arrange
+            var timesheet = BonusCalcTestDataFactory.ValidTimesheet();
+            var message = BonusCalcTestDataFactory.ValidMessage();
+
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
+
+            _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
+                .ReturnsAsync(true);
+
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns(Task.FromResult<Timesheet>(timesheet));
+
+            _mockPayElementsMapper.Setup(pem => pem.BuildPayElement(It.IsAny<WorkOrderOperativeSmvData>()))
+                .Returns(_mockPayElement.Object);
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, MessageId));
+
+            // Assert
+            _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
             Assert.That(timesheet.PayElements, Contains.Item(_mockPayElement.Object));
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Once);
         }
 
         [Test]
-        public void ShouldThrowArchivedOperativeExceptionIfOperativeIsArchivedAndHasNoTimesheet()
+        public void ShouldThrowIfUnarchivingOperativeFails()
         {
             // Arrange
             _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
                 .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
 
+            _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
+                .ThrowsAsync(new InvalidOperationException("Database unavailable"));
+
+            // Act & Assert
+            Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+        }
+
+        [Test]
+        public void ShouldUnarchiveOperativeAndThrowArchivedOperativeExceptionIfArchivedOperativeHasNoTimesheet()
+        {
+            // Arrange
+            var message = BonusCalcTestDataFactory.ValidMessage();
+
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
+
+            _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
+                .ReturnsAsync(true);
+
             _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
                 .Returns(Task.FromResult<Timesheet>(null));
 
             // Act & Assert
-            Assert.ThrowsAsync<ArchivedOperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+            Assert.ThrowsAsync<ArchivedOperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(message, MessageId));
+            _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
         }
     }

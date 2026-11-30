@@ -28,32 +28,28 @@ namespace BonusCalcListener.Gateway
                 .SingleOrDefaultAsync().ConfigureAwait(false);
         }
 
-        public async Task ActivateOperative(string operativePayrollId)
+        /// <summary>
+        /// Unarchives the operative.
+        /// </summary>
+        /// <returns>true if the operative is now active; false if they don't exist.</returns>
+        public async Task<bool> ActivateOperative(string operativePayrollId)
         {
-            if (operativePayrollId == null)
-            {
-                _logger.LogError("Can't activate an operative Id of null");
-                throw new ArgumentNullException(nameof(operativePayrollId));
-            }
-
-            var op = await _context.Operatives
+            var operative = await _context.Operatives
                 .Where(x => x.Id == operativePayrollId)
                 .SingleOrDefaultAsync().ConfigureAwait(false);
 
-            if (op == null)
+            if (operative == null)
             {
-                _logger.LogWarning($"We recieved a request to unarchive operative {operativePayrollId} who doesn't exist here");
-                return;
+                _logger.LogWarning("Could not unarchive operative {OperativePrn} because they do not exist in bonuscalc", operativePayrollId);
+                return false;
             }
 
-            if (op.IsArchived)
-            {
-                op.IsArchived = false;
+            operative.IsArchived = false;
 
-                var result = await _context.SaveChangesAsync().ConfigureAwait(false);
+            await _context.SaveChangesAsync().ConfigureAwait(false);
 
-                _logger.LogInformation($"Operative {operativePayrollId} was archived but recieved job data, {result} items automatically un-archived");
-            }
+            _logger.LogInformation("Operative {OperativePrn} was archived but received a work order, so they have been unarchived", operativePayrollId);
+            return true;
         }
     }
 }

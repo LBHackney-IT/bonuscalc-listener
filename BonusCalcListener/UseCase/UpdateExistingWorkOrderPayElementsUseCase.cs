@@ -88,11 +88,17 @@ namespace BonusCalcListener.UseCase
                 throw new OperativeNotFoundException(message, messageId);
             }
 
-            // Archived operatives may still have timesheets (e.g. if archived part way through a bonus period), so only warn here
-            if (operative.IsArchived)
+            var operativeIsArchived = operative.IsArchived;
+
+            // An archived operative who is still receiving work is still working, so unarchive them.
+            // This means they are included when the next bonus period's timesheets are created.
+            if (operativeIsArchived)
             {
-                _logger.LogWarning("Operative {OperativePrn} is archived but has received work order {WorkOrderId}",
+                _logger.LogWarning("Operative {OperativePrn} is archived but has received work order {WorkOrderId}. Attempting to unarchive them",
                     data.OperativePrn, data.WorkOrderId);
+
+                // Store result so subsequent check can use it
+                operativeIsArchived = !await _operativesGateway.ActivateOperative(data.OperativePrn);
             }
 
             // Get the timesheet based on the operative id and closed time of the work order
@@ -100,9 +106,9 @@ namespace BonusCalcListener.UseCase
 
             if (operativeTimesheet == null)
             {
-                if (operative.IsArchived)
+                if (operativeIsArchived)
                 {
-                    _logger.LogError("Operative {OperativePrn} is archived and has no timesheet to add work elements to. They were probably archived when the bonus period was created. WorkOrderId: {WorkOrderId}; ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
+                    _logger.LogError("Operative {OperativePrn} was archived and has no timesheet to add work elements to. They were probably archived when the bonus period was created, so their timesheets need creating. WorkOrderId: {WorkOrderId}; ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
                         data.OperativePrn, data.WorkOrderId, data.ClosedTime, data.WorkOrderStatusCode, messageId, message.Id);
                     throw new ArchivedOperativeTimesheetNotFoundException(message, messageId);
                 }
