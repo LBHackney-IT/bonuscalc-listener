@@ -8,7 +8,12 @@ namespace BonusCalcListener.Infrastructure.Exceptions
     public class OperativeTimesheetNotFoundException : WorkOrderEventException
     {
         public OperativeTimesheetNotFoundException(EntityEventSns entityEvent, string messageId)
-            : base("No operative timesheet found to add work elements to!", entityEvent, messageId)
+            : this("No operative timesheet found to add work elements to!", entityEvent, messageId)
+        {
+        }
+
+        protected OperativeTimesheetNotFoundException(string reason, EntityEventSns entityEvent, string messageId)
+            : base(reason, entityEvent, messageId)
         {
         }
     }

@@ -20,6 +20,14 @@ namespace BonusCalcListener.Gateway
             _logger = logger;
         }
 
+        public async Task<Operative> GetOperative(string operativePayrollId)
+        {
+            return await _context.Operatives
+                .AsNoTracking()
+                .Where(x => x.Id == operativePayrollId)
+                .SingleOrDefaultAsync().ConfigureAwait(false);
+        }
+
         public async Task ActivateOperative(string operativePayrollId)
         {
             if (operativePayrollId == null)

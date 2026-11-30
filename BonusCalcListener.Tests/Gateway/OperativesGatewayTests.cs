@@ -27,6 +27,27 @@ namespace BonusCalcListener.Tests.Gateway
         }
 
         [Test]
+        public async Task GetOperativeReturnsOperativeIfFound()
+        {
+            // Act
+            var result = await _classUnderTest.GetOperative("123456").ConfigureAwait(false);
+
+            // Assert
+            result.Should().NotBeNull();
+            result.Id.Should().Be("123456");
+        }
+
+        [Test]
+        public async Task GetOperativeReturnsNullIfNotFound()
+        {
+            // Act
+            var result = await _classUnderTest.GetOperative("MISSING").ConfigureAwait(false);
+
+            // Assert
+            result.Should().BeNull();
+        }
+
+        [Test]
         public async Task ActivatesOperativeIfArchivedOperativeFound()
         {
             // Arrange
