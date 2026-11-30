@@ -31,9 +31,8 @@ namespace BonusCalcListener.Gateway
         /// <summary>
         /// Unarchives the operative.
         /// </summary>
-        /// <returns>true once the operative is active.</returns>
         /// <exception cref="InvalidOperationException">The operative does not exist in bonuscalc.</exception>
-        public async Task<bool> ActivateOperative(string operativePayrollId)
+        public async Task ActivateOperative(string operativePayrollId)
         {
             var operative = await _context.Operatives
                 .Where(x => x.Id == operativePayrollId)
@@ -49,7 +48,6 @@ namespace BonusCalcListener.Gateway
             await _context.SaveChangesAsync().ConfigureAwait(false);
 
             _logger.LogInformation("Operative {OperativePrn} was archived but received a work order, so they have been unarchived", operativePayrollId);
-            return true;
         }
     }
 }

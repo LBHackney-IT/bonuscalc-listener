@@ -54,11 +54,9 @@ namespace BonusCalcListener.Tests.Gateway
             await ArchiveOperative("123456");
 
             // Act
-            var result = await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
+            await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
 
             // Assert
-            result.Should().BeTrue();
-
             var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
             operative.IsArchived.Should().BeFalse();
             operative.Name.Should().Be("An Operative");
@@ -66,14 +64,12 @@ namespace BonusCalcListener.Tests.Gateway
         }
 
         [Test]
-        public async Task ReturnsTrueIfOperativeIsNotArchived()
+        public async Task LeavesOperativeActiveIfNotArchived()
         {
             // Act
-            var result = await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
+            await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
 
             // Assert
-            result.Should().BeTrue();
-
             var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
             operative.IsArchived.Should().BeFalse();
         }

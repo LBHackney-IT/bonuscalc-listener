@@ -340,7 +340,7 @@ namespace BonusCalcListener.Tests.UseCase
                 .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
 
             _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
-                .ReturnsAsync(true);
+                .Returns(Task.CompletedTask);
 
             _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
                 .Returns(Task.FromResult<Timesheet>(timesheet));
@@ -373,7 +373,7 @@ namespace BonusCalcListener.Tests.UseCase
         }
 
         [Test]
-        public void ShouldUnarchiveOperativeAndThrowArchivedOperativeExceptionIfArchivedOperativeHasNoTimesheet()
+        public void ShouldUnarchiveOperativeAndThrowTimesheetNotFoundExceptionIfArchivedOperativeHasNoTimesheet()
         {
             // Arrange
             var message = BonusCalcTestDataFactory.ValidMessage();
@@ -382,13 +382,13 @@ namespace BonusCalcListener.Tests.UseCase
                 .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
 
             _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
-                .ReturnsAsync(true);
+                .Returns(Task.CompletedTask);
 
             _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
                 .Returns(Task.FromResult<Timesheet>(null));
 
             // Act & Assert
-            Assert.ThrowsAsync<ArchivedOperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(message, MessageId));
+            Assert.ThrowsAsync<OperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(message, MessageId));
             _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
         }
