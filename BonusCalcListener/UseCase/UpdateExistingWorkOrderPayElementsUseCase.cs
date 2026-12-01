@@ -27,12 +27,14 @@ namespace BonusCalcListener.UseCase
             ITimesheetGateway timesheetGateway,
             IMapPayElements payElementMapper,
             IDbSaver dbSaver,
-            ILogger<UpdateExistingWorkOrderPayElementsUseCase> logger)
+            ILogger<UpdateExistingWorkOrderPayElementsUseCase> logger,
+            IOperativesGateway operativesGateway)
         {
             _timesheetGateway = timesheetGateway;
             _payElementMapper = payElementMapper;
             _dbSaver = dbSaver;
             _logger = logger;
+            _operativesGateway = operativesGateway;
         }
 
         public async Task ProcessMessageAsync(EntityEventSns message, string messageId)
@@ -76,11 +78,25 @@ namespace BonusCalcListener.UseCase
                 return;
             }
 
-            /*If the operative is a Hackney operative, but is archived, unarchive them immediately (they are still receiving work)
-            * N.B if they have been archived for a while, it may be the case that the timesheet search will fail. However, new timesheets will generate
-            * thus preventing a persistent issue for the operative
-            */
-            // await _operativesGateway.ActivateOperative(data.OperativePrn);
+            // Check the operative has been set up in bonuscalc - timesheets are only created for known operatives
+            var operative = await _operativesGateway.GetOperative(data.OperativePrn);
+
+            if (operative == null)
+            {
+                _logger.LogError("Operative {OperativePrn} does not exist in bonuscalc, so work order {WorkOrderId} cannot be recorded. The operative needs to be set up before this message is redriven. ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
+                    data.OperativePrn, data.WorkOrderId, data.ClosedTime, data.WorkOrderStatusCode, messageId, message.Id);
+                throw new OperativeNotFoundException(message, messageId);
+            }
+
+            // An archived operative who is still receiving work is still working, so unarchive them.
+            // This means they are included when the next bonus period's timesheets are created.
+            if (operative.IsArchived)
+            {
+                _logger.LogWarning("Operative {OperativePrn} is archived but has received work order {WorkOrderId}. Attempting to unarchive them",
+                    data.OperativePrn, data.WorkOrderId);
+
+                await _operativesGateway.ActivateOperative(data.OperativePrn);
+            }
 
             // Get the timesheet based on the operative id and closed time of the work order
             var operativeTimesheet = await _timesheetGateway.GetCurrentTimeSheetForOperative(data.OperativePrn, data.ClosedTime);

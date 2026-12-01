@@ -23,7 +23,7 @@ namespace BonusCalcListener.Tests.UseCase
         private Mock<IDbSaver> _mockDbSaver;
         private Mock<PayElement> _mockPayElement;
         private Mock<ILogger<UpdateExistingWorkOrderPayElementsUseCase>> _logger;
-        //private Mock<IOperativesGateway> _operativesGatewayMock;
+        private Mock<IOperativesGateway> _operativesGatewayMock;
         private const string MessageId = "269698a0-e332-45bd-a13d-665e75d195cb";
 
         [SetUp]
@@ -34,17 +34,17 @@ namespace BonusCalcListener.Tests.UseCase
             _mockDbSaver = new Mock<IDbSaver>();
             _mockPayElement = new Mock<PayElement>();
             _logger = new Mock<ILogger<UpdateExistingWorkOrderPayElementsUseCase>>();
-            //_operativesGatewayMock = new Mock<IOperativesGateway>();
+            _operativesGatewayMock = new Mock<IOperativesGateway>();
 
-            //_operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
-            //    .Verifiable();
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync(new Operative { Id = "123456", IsArchived = false });
 
             _sut = new UpdateExistingWorkOrderPayElementsUseCase(
                 _mockTimesheetGateway.Object,
                 _mockPayElementsMapper.Object,
                 _mockDbSaver.Object,
-                _logger.Object
-                //_operativesGatewayMock.Object
+                _logger.Object,
+                _operativesGatewayMock.Object
                 );
         }
 
@@ -101,38 +101,37 @@ namespace BonusCalcListener.Tests.UseCase
 
             // Assert
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Once);
-
-            //_operativesGatewayMock.Verify(m => m.ActivateOperative(It.IsAny<string>()), Times.Once);
         }
 
-        //[TestCase("T1000")]
-        //[TestCase("T0001")]
-        //[TestCase("T1234")]
-        //[TestCase("T")]
-        //[TestCase("TTTTT")]
-        //public void WhenOperativeIsAgencyOperativeDoesNothing(string payrollNumber)
-        //{
-        //    _mockDbSaver.Setup(db => db.SaveChangesAsync())
-        //        .Verifiable();
+        [TestCase("T1000")]
+        [TestCase("T0001")]
+        [TestCase("T1234")]
+        [TestCase("T")]
+        [TestCase("TTTTT")]
+        public void WhenOperativeIsAgencyOperativeDoesNothing(string payrollNumber)
+        {
+            _mockDbSaver.Setup(db => db.SaveChangesAsync())
+                .Verifiable();
 
-        //    var message = BonusCalcTestDataFactory.ValidMessage();
-        //    message.EventData.OperativePrn = payrollNumber;
+            var message = BonusCalcTestDataFactory.ValidMessage();
+            message.EventData.OperativePrn = payrollNumber;
 
-        //    // Act
-        //    Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, MessageId));
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, MessageId));
 
-        //    // Assert
-        //    _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
-        //    _logger.Verify(logger => logger.Log(
-        //            It.Is<LogLevel>(logLevel => logLevel == LogLevel.Information),
-        //            It.IsAny<EventId>(),
-        //            It.Is<It.IsAnyType>((@object, @type) => @object.ToString() == $"WorkOrder {message.EventData.WorkOrderId} will not be recorded because the operative is agency: {payrollNumber}" && @type.Name == "FormattedLogValues"),
-        //            It.IsAny<Exception>(),
-        //            It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-        //        Times.Once);
+            // Assert
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+            _logger.Verify(logger => logger.Log(
+                    It.Is<LogLevel>(logLevel => logLevel == LogLevel.Information),
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((@object, @type) => @object.ToString() == $"WorkOrder {message.EventData.WorkOrderId} will not be recorded because the operative is agency: {payrollNumber}" && @type.Name == "FormattedLogValues"),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+                Times.Once);
 
-        //    _operativesGatewayMock.Verify(m => m.ActivateOperative(It.IsAny<string>()), Times.Never);
-        //}
+            _operativesGatewayMock.Verify(m => m.GetOperative(It.IsAny<string>()), Times.Never);
+            _operativesGatewayMock.Verify(m => m.ActivateOperative(It.IsAny<string>()), Times.Never);
+        }
 
         [Test]
         public void ShouldAddPayElementWithNoAccessRequest()
@@ -298,6 +297,101 @@ namespace BonusCalcListener.Tests.UseCase
 
             // Act & Assert
             Assert.ThrowsAsync<OperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+        }
+
+        [Test]
+        public void ShouldThrowOperativeNotFoundExceptionIfOperativeDoesNotExist()
+        {
+            // Arrange
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync((Operative) null);
+
+            // Act & Assert
+            Assert.ThrowsAsync<OperativeNotFoundException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+
+            _mockTimesheetGateway.Verify(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime?>()), Times.Never);
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+        }
+
+        [Test]
+        public void ShouldNotUnarchiveOperativeIfNotArchived()
+        {
+            // Arrange
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns(Task.FromResult<Timesheet>(BonusCalcTestDataFactory.ValidTimesheet()));
+
+            _mockPayElementsMapper.Setup(pem => pem.BuildPayElement(It.IsAny<WorkOrderOperativeSmvData>()))
+                .Returns(_mockPayElement.Object);
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+
+            // Assert
+            _operativesGatewayMock.Verify(g => g.ActivateOperative(It.IsAny<string>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldUnarchiveOperativeAndAddPayElementIfArchivedOperativeHasTimesheet()
+        {
+            // Arrange
+            var timesheet = BonusCalcTestDataFactory.ValidTimesheet();
+            var message = BonusCalcTestDataFactory.ValidMessage();
+
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
+
+            _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
+                .Returns(Task.CompletedTask);
+
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns(Task.FromResult<Timesheet>(timesheet));
+
+            _mockPayElementsMapper.Setup(pem => pem.BuildPayElement(It.IsAny<WorkOrderOperativeSmvData>()))
+                .Returns(_mockPayElement.Object);
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, MessageId));
+
+            // Assert
+            _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
+            Assert.That(timesheet.PayElements, Contains.Item(_mockPayElement.Object));
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Once);
+        }
+
+        [Test]
+        public void ShouldThrowIfUnarchivingOperativeFails()
+        {
+            // Arrange
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
+
+            _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
+                .ThrowsAsync(new InvalidOperationException("Database unavailable"));
+
+            // Act & Assert
+            Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+        }
+
+        [Test]
+        public void ShouldUnarchiveOperativeAndThrowTimesheetNotFoundExceptionIfArchivedOperativeHasNoTimesheet()
+        {
+            // Arrange
+            var message = BonusCalcTestDataFactory.ValidMessage();
+
+            _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
+                .ReturnsAsync(new Operative { Id = "123456", IsArchived = true });
+
+            _operativesGatewayMock.Setup(g => g.ActivateOperative(It.IsAny<string>()))
+                .Returns(Task.CompletedTask);
+
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns(Task.FromResult<Timesheet>(null));
+
+            // Act & Assert
+            Assert.ThrowsAsync<OperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(message, MessageId));
+            _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
         }
     }
 }

@@ -2,9 +2,9 @@ using BonusCalcListener.Gateway;
 using BonusCalcListener.Gateway.Interfaces;
 using BonusCalcListener.Infrastructure;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
-using NuGet.Frameworks;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
@@ -27,48 +27,76 @@ namespace BonusCalcListener.Tests.Gateway
         }
 
         [Test]
+        public async Task GetOperativeReturnsOperativeIfFound()
+        {
+            // Act
+            var result = await _classUnderTest.GetOperative("123456").ConfigureAwait(false);
+
+            // Assert
+            result.Should().NotBeNull();
+            result.Id.Should().Be("123456");
+        }
+
+        [Test]
+        public async Task GetOperativeReturnsNullIfNotFound()
+        {
+            // Act
+            var result = await _classUnderTest.GetOperative("MISSING").ConfigureAwait(false);
+
+            // Assert
+            result.Should().BeNull();
+        }
+
+        [Test]
         public async Task ActivatesOperativeIfArchivedOperativeFound()
         {
             // Arrange
-            var initialState = BonusCalcContext.Operatives.FirstOrDefault().IsArchived = true;
+            await ArchiveOperative("123456");
 
             // Act
             await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
 
             // Assert
-            var result = BonusCalcContext.Operatives.FirstOrDefault();
-
-            result.EmailAddress.Should().Be("test@test.gov.uk");
-            result.Name.Should().Be("An Operative");
-            result.IsArchived.Should().Be(false);
+            var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
+            operative.IsArchived.Should().BeFalse();
+            operative.Name.Should().Be("An Operative");
+            operative.EmailAddress.Should().Be("test@test.gov.uk");
         }
 
         [Test]
-        public async Task DoNothingIfOperativeNotFound()
+        public async Task LeavesOperativeActiveIfNotArchived()
         {
-            // Arrange
-            var initialState = BonusCalcContext.Operatives.FirstOrDefault().IsArchived = true;
-
             // Act
-            await _classUnderTest.ActivateOperative("MISSING").ConfigureAwait(false);
+            await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
 
             // Assert
-            BonusCalcContext.Operatives.FirstOrDefault().IsArchived.Should().Be(true);
-
-            _loggerMock.Verify(logger => logger.Log(
-                    It.Is<LogLevel>(logLevel => logLevel == LogLevel.Warning),
-                    It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((@object, @type) => @object.ToString() == $"We recieved a request to unarchive operative MISSING who doesn't exist here"),
-                    It.IsAny<Exception>(),
-                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
-                Times.Once);
+            var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
+            operative.IsArchived.Should().BeFalse();
         }
 
         [Test]
-        public void ThrowExceptionIfNullOperative()
+        public async Task ThrowsIfOperativeNotFound()
         {
-            // Act & Assert
-            Assert.ThrowsAsync<ArgumentNullException>(() => _classUnderTest.ActivateOperative(null));
+            // Arrange
+            await ArchiveOperative("123456");
+
+            // Act
+            Func<Task> act = () => _classUnderTest.ActivateOperative("MISSING");
+
+            // Assert
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage("Could not unarchive operative MISSING because they do not exist in bonuscalc");
+
+            var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
+            operative.IsArchived.Should().BeTrue();
+        }
+
+        private async Task ArchiveOperative(string operativeId)
+        {
+            var operative = await BonusCalcContext.Operatives.SingleAsync(o => o.Id == operativeId);
+            operative.IsArchived = true;
+            await BonusCalcContext.SaveChangesAsync();
+            BonusCalcContext.ChangeTracker.Clear();
         }
     }
 }
