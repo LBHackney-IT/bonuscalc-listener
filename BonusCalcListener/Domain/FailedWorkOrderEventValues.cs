@@ -13,6 +13,5 @@ namespace BonusCalcListener.Domain
     {
         public const string OperativeNotFound = "OperativeNotFound";
         public const string TimesheetNotFound = "TimesheetNotFound";
-        public const string WeekNotFound = "WeekNotFound";
     }
 }
