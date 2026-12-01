@@ -10,6 +10,7 @@ namespace BonusCalcListener.Infrastructure
 
         public DbSet<BonusPeriod> BonusPeriods { get; set; }
         public DbSet<FailedWorkOrderEvent> FailedWorkOrderEvents { get; set; }
+        public DbSet<ProcessedWorkOrder> ProcessedWorkOrders { get; set; }
         public DbSet<Operative> Operatives { get; set; }
         public DbSet<PayBand> PayBands { get; set; }
         public DbSet<PayElement> PayElements { get; set; }
@@ -28,6 +29,9 @@ namespace BonusCalcListener.Infrastructure
             modelBuilder.Entity<BonusPeriod>()
                 .HasIndex(bp => new { bp.Year, bp.Number })
                 .IsUnique();
+
+            modelBuilder.Entity<ProcessedWorkOrder>()
+                .HasKey(p => new { p.WorkOrderId, p.OperativeId });
 
             modelBuilder.Entity<FailedWorkOrderEvent>()
                 .HasIndex(f => new { f.WorkOrderId, f.OperativeId })
