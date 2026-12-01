@@ -5,7 +5,6 @@ namespace BonusCalcListener.Domain
     {
         public const string Pending = "Pending";
         public const string Resolved = "Resolved";
-        public const string Dismissed = "Dismissed";
     }
 
     // Values stored in failed_work_order_events.failure_reason

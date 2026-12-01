@@ -32,7 +32,7 @@ namespace BonusCalcListener.Gateway
             }
             else
             {
-                // Keep the latest event so it is the one reprocessed, and reopen the record if it had been resolved or dismissed
+                // Keep the latest event so it is the one reprocessed, and reopen the record if it had been resolved
                 existing.FailureReason = failure.FailureReason;
                 existing.ErrorMessage = failure.ErrorMessage;
                 existing.ClosedAt = failure.ClosedAt;

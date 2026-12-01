@@ -82,15 +82,14 @@ namespace BonusCalcListener.Tests.Gateway
             result.LastFailedAt.Should().BeCloseTo(secondFailure.LastFailedAt, TimeSpan.FromMilliseconds(1));
         }
 
-        [TestCase(FailedWorkOrderEventStatus.Resolved)]
-        [TestCase(FailedWorkOrderEventStatus.Dismissed)]
-        public async Task RecordFailureReopensResolvedOrDismissedRecord(string status)
+        [Test]
+        public async Task RecordFailureReopensResolvedRecord()
         {
             // Arrange
             await _classUnderTest.RecordFailure(Failure(FailedWorkOrderEventReason.OperativeNotFound));
 
             var existing = await BonusCalcContext.FailedWorkOrderEvents.SingleAsync();
-            existing.Status = status;
+            existing.Status = FailedWorkOrderEventStatus.Resolved;
             existing.ResolvedAt = DateTime.UtcNow;
             existing.ResolvedBy = "someone@hackney.gov.uk";
             await BonusCalcContext.SaveChangesAsync();
@@ -150,15 +149,14 @@ namespace BonusCalcListener.Tests.Gateway
             (await GetSavedRecords()).Should().BeEmpty();
         }
 
-        [TestCase(FailedWorkOrderEventStatus.Resolved)]
-        [TestCase(FailedWorkOrderEventStatus.Dismissed)]
-        public async Task ResolveFailureDoesNotChangeFailureThatIsNotPending(string status)
+        [Test]
+        public async Task ResolveFailureDoesNotChangeResolvedFailure()
         {
             // Arrange
             await _classUnderTest.RecordFailure(Failure(FailedWorkOrderEventReason.TimesheetNotFound));
 
             var existing = await BonusCalcContext.FailedWorkOrderEvents.SingleAsync();
-            existing.Status = status;
+            existing.Status = FailedWorkOrderEventStatus.Resolved;
             existing.ResolvedAt = new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc);
             existing.ResolvedBy = "someone@hackney.gov.uk";
             await BonusCalcContext.SaveChangesAsync();
@@ -171,7 +169,7 @@ namespace BonusCalcListener.Tests.Gateway
             resolved.Should().BeFalse();
 
             var result = (await GetSavedRecords()).Single();
-            result.Status.Should().Be(status);
+            result.Status.Should().Be(FailedWorkOrderEventStatus.Resolved);
             result.ResolvedBy.Should().Be("someone@hackney.gov.uk");
         }
 
