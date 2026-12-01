@@ -46,6 +46,8 @@ namespace BonusCalcListener
             services.AddScoped<IUpdateExistingWorkOrderPayElements, UpdateExistingWorkOrderPayElementsUseCase>();
             services.AddScoped<IOperativesGateway, OperativesGateway>();
             services.AddScoped<ITimesheetGateway, TimesheetGateway>();
+            services.AddScoped<IProcessedWorkOrdersGateway, ProcessedWorkOrdersGateway>();
+            services.AddScoped<IFailedWorkOrderEventsGateway, FailedWorkOrderEventsGateway>();
             services.AddScoped<IMapPayElements, PayElementMapper>();
             services.AddScoped<IDbSaver, DbSaver>();
 
@@ -94,7 +96,7 @@ namespace BonusCalcListener
                     if (processor != null)
                     {
                         Logger.LogInformation($"Found a processor for message {message.MessageId}, type: {entityEvent.EventType}");
-                        await processor.ProcessMessageAsync(entityEvent, message.MessageId).ConfigureAwait(false);
+                        await processor.ProcessMessageAsync(entityEvent, message).ConfigureAwait(false);
                     }
                     else
                     {

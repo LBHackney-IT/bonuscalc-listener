@@ -17,6 +17,9 @@ namespace BonusCalcListener.Tests
         [SetUp]
         public async Task RunBeforeAnyTests()
         {
+            // Match the listener's runtime setting in BaseFunction
+            AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
             var builder = new DbContextOptionsBuilder();
             builder
                 .UseNpgsql(ConnectionString.TestDatabase())

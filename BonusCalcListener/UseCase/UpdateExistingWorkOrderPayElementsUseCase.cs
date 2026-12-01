@@ -1,4 +1,7 @@
+using Amazon.Lambda.SQSEvents;
 using BonusCalcListener.Boundary;
+using BonusCalcListener.Domain;
+using BonusCalcListener.Factories;
 using BonusCalcListener.Gateway.Interfaces;
 using BonusCalcListener.Infrastructure;
 using BonusCalcListener.Infrastructure.Exceptions;
@@ -17,6 +20,8 @@ namespace BonusCalcListener.UseCase
         private readonly IDbSaver _dbSaver;
         private readonly ILogger<UpdateExistingWorkOrderPayElementsUseCase> _logger;
         private readonly IOperativesGateway _operativesGateway;
+        private readonly IProcessedWorkOrdersGateway _processedWorkOrdersGateway;
+        private readonly IFailedWorkOrderEventsGateway _failedWorkOrderEventsGateway;
 
         private static DateTime BonusSchemeStartTime()
         {
@@ -28,18 +33,23 @@ namespace BonusCalcListener.UseCase
             IMapPayElements payElementMapper,
             IDbSaver dbSaver,
             ILogger<UpdateExistingWorkOrderPayElementsUseCase> logger,
-            IOperativesGateway operativesGateway)
+            IOperativesGateway operativesGateway,
+            IProcessedWorkOrdersGateway processedWorkOrdersGateway,
+            IFailedWorkOrderEventsGateway failedWorkOrderEventsGateway)
         {
             _timesheetGateway = timesheetGateway;
             _payElementMapper = payElementMapper;
             _dbSaver = dbSaver;
             _logger = logger;
             _operativesGateway = operativesGateway;
+            _processedWorkOrdersGateway = processedWorkOrdersGateway;
+            _failedWorkOrderEventsGateway = failedWorkOrderEventsGateway;
         }
 
-        public async Task ProcessMessageAsync(EntityEventSns message, string messageId)
+        public async Task ProcessMessageAsync(EntityEventSns message, SQSEvent.SQSMessage sqsMessage)
         {
             var data = message.EventData;
+            var messageId = sqsMessage.MessageId;
 
             if (data.WorkOrderId == null)
             {
@@ -83,9 +93,14 @@ namespace BonusCalcListener.UseCase
 
             if (operative == null)
             {
-                _logger.LogError("Operative {OperativePrn} does not exist in bonuscalc, so work order {WorkOrderId} cannot be recorded. The operative needs to be set up before this message is redriven. ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
+                _logger.LogError("Operative {OperativePrn} does not exist in bonuscalc, so work order {WorkOrderId} cannot be recorded. Recording it as a failed work order event. ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
                     data.OperativePrn, data.WorkOrderId, data.ClosedTime, data.WorkOrderStatusCode, messageId, message.Id);
-                throw new OperativeNotFoundException(message, messageId);
+
+                var failure = message.ToFailedWorkOrderEvent(
+                    sqsMessage, FailedWorkOrderEventReason.OperativeNotFound, $"Operative {data.OperativePrn} does not exist in bonuscalc");
+
+                await _failedWorkOrderEventsGateway.RecordFailure(failure);
+                return;
             }
 
             // An archived operative who is still receiving work is still working, so unarchive them.
@@ -103,9 +118,14 @@ namespace BonusCalcListener.UseCase
 
             if (operativeTimesheet == null)
             {
-                _logger.LogError("No operative timesheet found to add work elements to. WorkOrderId: {WorkOrderId}; OperativePrn: {OperativePrn}; ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
+                _logger.LogError("No operative timesheet found to add work elements to. Recording it as a failed work order event. WorkOrderId: {WorkOrderId}; OperativePrn: {OperativePrn}; ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
                     data.WorkOrderId, data.OperativePrn, data.ClosedTime, data.WorkOrderStatusCode, messageId, message.Id);
-                throw new OperativeTimesheetNotFoundException(message, messageId);
+
+                var failure = message.ToFailedWorkOrderEvent(
+                    sqsMessage, FailedWorkOrderEventReason.TimesheetNotFound, $"Operative {data.OperativePrn} has no timesheet for the week the work order was closed in");
+
+                await _failedWorkOrderEventsGateway.RecordFailure(failure);
+                return;
             }
 
             _logger.LogInformation("Found timesheet {TimesheetId} for {WorkOrderId}", operativeTimesheet.Id, data.WorkOrderId);
@@ -124,6 +144,9 @@ namespace BonusCalcListener.UseCase
 
                 _logger.LogInformation("Added {Smv} SMVs to operative {OperativePrn} for work order {WorkOrderId}!", npe.Value, data.OperativePrn, data.WorkOrderId);
             }
+
+            // Saved with the pay element changes so both succeed or fail together
+            await _processedWorkOrdersGateway.RecordProcessedEvent(message);
 
             await _dbSaver.SaveChangesAsync();
         }
