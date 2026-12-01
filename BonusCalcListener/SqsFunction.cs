@@ -46,6 +46,7 @@ namespace BonusCalcListener
             services.AddScoped<IUpdateExistingWorkOrderPayElements, UpdateExistingWorkOrderPayElementsUseCase>();
             services.AddScoped<IOperativesGateway, OperativesGateway>();
             services.AddScoped<ITimesheetGateway, TimesheetGateway>();
+            services.AddScoped<IProcessedWorkOrdersGateway, ProcessedWorkOrdersGateway>();
             services.AddScoped<IMapPayElements, PayElementMapper>();
             services.AddScoped<IDbSaver, DbSaver>();
 

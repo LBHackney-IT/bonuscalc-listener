@@ -24,6 +24,7 @@ namespace BonusCalcListener.Tests.UseCase
         private Mock<PayElement> _mockPayElement;
         private Mock<ILogger<UpdateExistingWorkOrderPayElementsUseCase>> _logger;
         private Mock<IOperativesGateway> _operativesGatewayMock;
+        private Mock<IProcessedWorkOrdersGateway> _processedWorkOrdersGatewayMock;
         private const string MessageId = "269698a0-e332-45bd-a13d-665e75d195cb";
 
         [SetUp]
@@ -35,6 +36,7 @@ namespace BonusCalcListener.Tests.UseCase
             _mockPayElement = new Mock<PayElement>();
             _logger = new Mock<ILogger<UpdateExistingWorkOrderPayElementsUseCase>>();
             _operativesGatewayMock = new Mock<IOperativesGateway>();
+            _processedWorkOrdersGatewayMock = new Mock<IProcessedWorkOrdersGateway>();
 
             _operativesGatewayMock.Setup(g => g.GetOperative(It.IsAny<string>()))
                 .ReturnsAsync(new Operative { Id = "123456", IsArchived = false });
@@ -44,7 +46,8 @@ namespace BonusCalcListener.Tests.UseCase
                 _mockPayElementsMapper.Object,
                 _mockDbSaver.Object,
                 _logger.Object,
-                _operativesGatewayMock.Object
+                _operativesGatewayMock.Object,
+                _processedWorkOrdersGatewayMock.Object
                 );
         }
 
@@ -392,6 +395,42 @@ namespace BonusCalcListener.Tests.UseCase
             Assert.ThrowsAsync<OperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(message, MessageId));
             _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+        }
+
+        [Test]
+        public void ShouldRecordProcessedEventWhenPayElementsAreUpdated()
+        {
+            // Arrange
+            var message = BonusCalcTestDataFactory.ValidMessage();
+            SetupValidTimesheet();
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, MessageId));
+
+            // Assert
+            _processedWorkOrdersGatewayMock.Verify(g => g.RecordProcessedEvent(message), Times.Once);
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Once);
+        }
+
+        [Test]
+        public void ShouldNotRecordEventIfProcessingFails()
+        {
+            // Arrange
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns(Task.FromResult<Timesheet>(null));
+
+            // Act & Assert
+            Assert.ThrowsAsync<OperativeTimesheetNotFoundException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), MessageId));
+            _processedWorkOrdersGatewayMock.Verify(g => g.RecordProcessedEvent(It.IsAny<EntityEventSns>()), Times.Never);
+        }
+
+        private void SetupValidTimesheet()
+        {
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .ReturnsAsync(BonusCalcTestDataFactory.ValidTimesheet());
+
+            _mockPayElementsMapper.Setup(pem => pem.BuildPayElement(It.IsAny<WorkOrderOperativeSmvData>()))
+                .Returns(_mockPayElement.Object);
         }
     }
 }

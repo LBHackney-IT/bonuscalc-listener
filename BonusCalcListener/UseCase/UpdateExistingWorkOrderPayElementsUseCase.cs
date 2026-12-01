@@ -17,6 +17,7 @@ namespace BonusCalcListener.UseCase
         private readonly IDbSaver _dbSaver;
         private readonly ILogger<UpdateExistingWorkOrderPayElementsUseCase> _logger;
         private readonly IOperativesGateway _operativesGateway;
+        private readonly IProcessedWorkOrdersGateway _processedWorkOrdersGateway;
 
         private static DateTime BonusSchemeStartTime()
         {
@@ -28,13 +29,15 @@ namespace BonusCalcListener.UseCase
             IMapPayElements payElementMapper,
             IDbSaver dbSaver,
             ILogger<UpdateExistingWorkOrderPayElementsUseCase> logger,
-            IOperativesGateway operativesGateway)
+            IOperativesGateway operativesGateway,
+            IProcessedWorkOrdersGateway processedWorkOrdersGateway)
         {
             _timesheetGateway = timesheetGateway;
             _payElementMapper = payElementMapper;
             _dbSaver = dbSaver;
             _logger = logger;
             _operativesGateway = operativesGateway;
+            _processedWorkOrdersGateway = processedWorkOrdersGateway;
         }
 
         public async Task ProcessMessageAsync(EntityEventSns message, string messageId)
@@ -124,6 +127,9 @@ namespace BonusCalcListener.UseCase
 
                 _logger.LogInformation("Added {Smv} SMVs to operative {OperativePrn} for work order {WorkOrderId}!", npe.Value, data.OperativePrn, data.WorkOrderId);
             }
+
+            // Saved with the pay element changes so both succeed or fail together
+            await _processedWorkOrdersGateway.RecordProcessedEvent(message);
 
             await _dbSaver.SaveChangesAsync();
         }

@@ -1,32 +1,28 @@
-using AutoFixture;
-using BonusCalcListener.Domain;
 using BonusCalcListener.Factories;
-using BonusCalcListener.Infrastructure;
+using BonusCalcListener.Tests.UseCase;
 using FluentAssertions;
-using Xunit;
+using NUnit.Framework;
+using System;
 
 namespace BonusCalcListener.Tests.Factories
 {
     public class EntityFactoryTest
     {
-        private readonly Fixture _fixture = new Fixture();
-
-        [Fact]
-        public void CanMapADatabaseEntityToADomainObject()
+        [Test]
+        public void CanMapAnEventToAProcessedWorkOrder()
         {
-            //var databaseEntity = _fixture.Create<DbEntity>();
-            //var entity = databaseEntity.ToDomain();
+            // Arrange
+            var message = BonusCalcTestDataFactory.ValidMessage();
 
-            //databaseEntity.Should().BeEquivalentTo(entity);
-        }
+            // Act
+            var result = message.ToProcessedWorkOrder();
 
-        [Fact]
-        public void CanMapADomainEntityToADatabaseObject()
-        {
-            //var entity = _fixture.Create<DomainEntity>();
-            //var databaseEntity = entity.ToDatabase();
-
-            //databaseEntity.Should().BeEquivalentTo(entity);
+            // Assert
+            result.WorkOrderId.Should().Be(message.EventData.WorkOrderId);
+            result.OperativeId.Should().Be(message.EventData.OperativePrn);
+            result.LastEventId.Should().Be(message.Id);
+            result.LastEventTime.Should().Be(message.DateTime);
+            result.LastProcessedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
         }
     }
 }
