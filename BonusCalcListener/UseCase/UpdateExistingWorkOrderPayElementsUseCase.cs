@@ -148,6 +148,12 @@ namespace BonusCalcListener.UseCase
             // Saved with the pay element changes so both succeed or fail together
             await _processedWorkOrdersGateway.RecordProcessedEvent(message);
 
+            // An earlier event for this work order may have failed, e.g. before the operative's timesheet existed
+            if (await _failedWorkOrderEventsGateway.ResolveFailure(data.WorkOrderId, data.OperativePrn))
+            {
+                _logger.LogInformation("Resolved the failed work order event for work order {WorkOrderId} and operative {OperativePrn}", data.WorkOrderId, data.OperativePrn);
+            }
+
             await _dbSaver.SaveChangesAsync();
         }
     }

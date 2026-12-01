@@ -91,6 +91,30 @@ namespace BonusCalcListener.Tests.UseCase
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Once);
         }
 
+        [Test]
+        public void ShouldResolveFailuresForTheWorkOrderWhenProcessed()
+        {
+            // Arrange
+            var message = BonusCalcTestDataFactory.ValidMessage();
+
+            _mockTimesheetGateway.Setup(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns(Task.FromResult<Timesheet>(BonusCalcTestDataFactory.ValidTimesheet()));
+
+            _mockPayElementsMapper.Setup(pem => pem.BuildPayElement(It.IsAny<WorkOrderOperativeSmvData>()))
+                .Returns(_mockPayElement.Object);
+
+            _failedWorkOrderEventsGatewayMock.Setup(g => g.ResolveFailure(It.IsAny<string>(), It.IsAny<string>()))
+                .ReturnsAsync(true);
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, _sqsMessage));
+
+            // Assert
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.ResolveFailure(message.EventData.WorkOrderId, message.EventData.OperativePrn), Times.Once);
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.RecordFailure(It.IsAny<FailedWorkOrderEvent>()), Times.Never);
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Once);
+        }
+
         [TestCase(PaymentType.Overtime)]
         [TestCase(PaymentType.Bonus)]
         public void WhenPaymentTypeNotCloseToBaseShouldAddPayElementWithValidRequest(PaymentType paymentType)

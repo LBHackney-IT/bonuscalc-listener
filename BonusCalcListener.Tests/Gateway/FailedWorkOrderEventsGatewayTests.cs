@@ -120,6 +120,76 @@ namespace BonusCalcListener.Tests.Gateway
             (await GetSavedRecords()).Should().HaveCount(2);
         }
 
+        [Test]
+        public async Task ResolveFailureResolvesPendingFailure()
+        {
+            // Arrange
+            await _classUnderTest.RecordFailure(Failure(FailedWorkOrderEventReason.TimesheetNotFound));
+
+            // Act
+            var resolved = await _classUnderTest.ResolveFailure(WorkOrderId, OperativeId);
+            await BonusCalcContext.SaveChangesAsync();
+
+            // Assert
+            resolved.Should().BeTrue();
+
+            var result = (await GetSavedRecords()).Single();
+            result.Status.Should().Be(FailedWorkOrderEventStatus.Resolved);
+            result.ResolvedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+            result.ResolvedBy.Should().Be(FailedWorkOrderEventsGateway.ResolvedByListener);
+        }
+
+        [Test]
+        public async Task ResolveFailureReturnsFalseIfThereIsNoFailure()
+        {
+            // Act
+            var resolved = await _classUnderTest.ResolveFailure(WorkOrderId, OperativeId);
+
+            // Assert
+            resolved.Should().BeFalse();
+            (await GetSavedRecords()).Should().BeEmpty();
+        }
+
+        [TestCase(FailedWorkOrderEventStatus.Resolved)]
+        [TestCase(FailedWorkOrderEventStatus.Dismissed)]
+        public async Task ResolveFailureDoesNotChangeFailureThatIsNotPending(string status)
+        {
+            // Arrange
+            await _classUnderTest.RecordFailure(Failure(FailedWorkOrderEventReason.TimesheetNotFound));
+
+            var existing = await BonusCalcContext.FailedWorkOrderEvents.SingleAsync();
+            existing.Status = status;
+            existing.ResolvedAt = new DateTime(2026, 11, 1, 9, 0, 0, DateTimeKind.Utc);
+            existing.ResolvedBy = "someone@hackney.gov.uk";
+            await BonusCalcContext.SaveChangesAsync();
+
+            // Act
+            var resolved = await _classUnderTest.ResolveFailure(WorkOrderId, OperativeId);
+            await BonusCalcContext.SaveChangesAsync();
+
+            // Assert
+            resolved.Should().BeFalse();
+
+            var result = (await GetSavedRecords()).Single();
+            result.Status.Should().Be(status);
+            result.ResolvedBy.Should().Be("someone@hackney.gov.uk");
+        }
+
+        [Test]
+        public async Task ResolveFailureDoesNotResolveFailureForAnotherOperative()
+        {
+            // Arrange
+            await _classUnderTest.RecordFailure(Failure(FailedWorkOrderEventReason.TimesheetNotFound));
+
+            // Act
+            var resolved = await _classUnderTest.ResolveFailure(WorkOrderId, "888888");
+            await BonusCalcContext.SaveChangesAsync();
+
+            // Assert
+            resolved.Should().BeFalse();
+            (await GetSavedRecords()).Single().Status.Should().Be(FailedWorkOrderEventStatus.Pending);
+        }
+
         private static FailedWorkOrderEvent Failure(string failureReason)
         {
             var message = BonusCalcTestDataFactory.ValidMessage();
