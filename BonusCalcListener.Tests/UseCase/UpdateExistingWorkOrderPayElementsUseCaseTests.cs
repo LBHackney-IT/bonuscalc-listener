@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 namespace BonusCalcListener.Tests.UseCase
 {
     [TestFixture]
-    public class UpdateExistingWorkElementsUseCaseTests
+    public class UpdateExistingWorkOrderPayElementsUseCaseTests
     {
         private UpdateExistingWorkOrderPayElementsUseCase _sut;
         private Mock<ITimesheetGateway> _mockTimesheetGateway;
