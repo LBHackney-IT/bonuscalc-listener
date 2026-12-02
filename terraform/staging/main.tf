@@ -92,15 +92,6 @@ resource "aws_sqs_queue_policy" "repairs_queue_policy" {
                "aws:SourceArn": "${data.aws_ssm_parameter.repairs_sns_topic_arn.value}"
            }
            }
-       },
-       {
-           "Sid": "AllowBonusCalcApiToSendMessages",
-           "Effect": "Allow",
-           "Principal": {
-               "AWS": "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/bonuscalc-api/${var.environment_name}/bonuscalc-api-lambdaExecutionRole"
-           },
-           "Action": "sqs:SendMessage",
-           "Resource": "${aws_sqs_queue.repairs_queue.arn}"
        }
        ]
    }
