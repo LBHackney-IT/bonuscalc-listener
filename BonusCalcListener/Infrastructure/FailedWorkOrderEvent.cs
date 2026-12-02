@@ -15,16 +15,13 @@ namespace BonusCalcListener.Infrastructure
         public int Id { get; set; }
 
         [Required]
-        [StringLength(10)]
         public string WorkOrderId { get; set; }
 
         // Payroll number - deliberately not a foreign key as the operative may not exist yet
         [Required]
-        [StringLength(6)]
         public string OperativeId { get; set; }
 
         [Required]
-        [StringLength(50)]
         public string FailureReason { get; set; }
 
         public string ErrorMessage { get; set; }
@@ -37,11 +34,9 @@ namespace BonusCalcListener.Infrastructure
         // EntityEventSns.DateTime - when the change happened in repairs
         public DateTime EventTime { get; set; }
 
-        [StringLength(100)]
         public string SqsMessageId { get; set; }
 
         // Required to republish the event onto the FIFO queue
-        [StringLength(128)]
         public string MessageGroupId { get; set; }
 
         // The raw SQS message body, stored verbatim so it can be republished
@@ -50,7 +45,6 @@ namespace BonusCalcListener.Infrastructure
         public string MessageBody { get; set; }
 
         [Required]
-        [StringLength(20)]
         public string Status { get; set; }
 
         public int AttemptCount { get; set; }
@@ -61,7 +55,6 @@ namespace BonusCalcListener.Infrastructure
 
         public DateTime? ResolvedAt { get; set; }
 
-        [StringLength(100)]
         public string ResolvedBy { get; set; }
     }
 }
