@@ -11,12 +11,10 @@ namespace BonusCalcListener.Infrastructure
     public class ProcessedWorkOrder
     {
         [Required]
-        [StringLength(10)]
         public string WorkOrderId { get; set; }
 
         // Payroll number - not a foreign key, to match failed_work_order_events
         [Required]
-        [StringLength(6)]
         public string OperativeId { get; set; }
 
         // EntityEventSns.Id of the last processed event
