@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -70,7 +71,7 @@ namespace BonusCalcListener.Tests.Integration
             processed.WorkOrderId.Should().Be(WorkOrderId);
             processed.OperativeId.Should().Be(OperativeId);
 
-            (await BonusCalcContext.FailedWorkOrderEvents.AnyAsync()).Should().BeFalse();
+            (await BonusCalcContext.FailedWorkOrderEvents.AsNoTracking().ToListAsync()).Should().BeEmpty();
         }
 
         [Test]
@@ -88,7 +89,7 @@ namespace BonusCalcListener.Tests.Integration
             await Process(cancelled);
 
             // Assert
-            (await BonusCalcContext.PayElements.AnyAsync(pe => pe.WorkOrder == WorkOrderId)).Should().BeFalse();
+            (await BonusCalcContext.PayElements.AsNoTracking().Where(pe => pe.WorkOrder == WorkOrderId).ToListAsync()).Should().BeEmpty();
 
             var processed = await BonusCalcContext.ProcessedWorkOrders.AsNoTracking().SingleAsync();
             processed.LastEventId.Should().Be(cancelledEventId);
@@ -106,9 +107,9 @@ namespace BonusCalcListener.Tests.Integration
             // Assert
             await act.Should().ThrowAsync<MissingWorkOrderIdException>();
 
-            (await BonusCalcContext.PayElements.AnyAsync()).Should().BeFalse();
-            (await BonusCalcContext.ProcessedWorkOrders.AnyAsync()).Should().BeFalse();
-            (await BonusCalcContext.FailedWorkOrderEvents.AnyAsync()).Should().BeFalse();
+            (await BonusCalcContext.PayElements.AsNoTracking().ToListAsync()).Should().BeEmpty();
+            (await BonusCalcContext.ProcessedWorkOrders.AsNoTracking().ToListAsync()).Should().BeEmpty();
+            (await BonusCalcContext.FailedWorkOrderEvents.AsNoTracking().ToListAsync()).Should().BeEmpty();
         }
 
         [Test]
@@ -136,8 +137,8 @@ namespace BonusCalcListener.Tests.Integration
             storedEvent.Id.Should().Be(eventId);
             storedEvent.EventData.OperativePrn.Should().Be("999999");
 
-            (await BonusCalcContext.PayElements.AnyAsync()).Should().BeFalse();
-            (await BonusCalcContext.ProcessedWorkOrders.AnyAsync()).Should().BeFalse();
+            (await BonusCalcContext.PayElements.AsNoTracking().ToListAsync()).Should().BeEmpty();
+            (await BonusCalcContext.ProcessedWorkOrders.AsNoTracking().ToListAsync()).Should().BeEmpty();
         }
 
         [Test]
@@ -154,8 +155,30 @@ namespace BonusCalcListener.Tests.Integration
             failure.OperativeId.Should().Be(OperativeId);
             failure.FailureReason.Should().Be(FailedWorkOrderEventReason.TimesheetNotFound);
 
-            (await BonusCalcContext.PayElements.AnyAsync()).Should().BeFalse();
-            (await BonusCalcContext.ProcessedWorkOrders.AnyAsync()).Should().BeFalse();
+            (await BonusCalcContext.PayElements.AsNoTracking().ToListAsync()).Should().BeEmpty();
+            (await BonusCalcContext.ProcessedWorkOrders.AsNoTracking().ToListAsync()).Should().BeEmpty();
+        }
+
+        [Test]
+        public async Task SuccessfullyProcessedEventResolvesPendingFailure()
+        {
+            // Arrange - the first event fails as the operative has no timesheet for that week
+            await Process(SqsMessage(EventBody(Guid.NewGuid(), OperativeId, ClosedTimeWithoutTimesheet)));
+            (await BonusCalcContext.FailedWorkOrderEvents.AsNoTracking().SingleAsync()).Status.Should().Be(FailedWorkOrderEventStatus.Pending);
+
+            // Act - a later event for the same work order and operative succeeds
+            await Process(SqsMessage(EventBody(Guid.NewGuid(), OperativeId, ClosedTimeWithTimesheet)));
+
+            // Assert
+            var failure = await BonusCalcContext.FailedWorkOrderEvents.AsNoTracking().SingleAsync();
+            failure.Status.Should().Be(FailedWorkOrderEventStatus.Resolved);
+            failure.ResolvedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+            failure.ResolvedBy.Should().Be(FailedWorkOrderEventsGateway.ResolvedByListener);
+
+            (await BonusCalcContext.PayElements.AsNoTracking().SingleAsync(pe => pe.WorkOrder == WorkOrderId)).TimesheetId.Should().Be(TimesheetId);
+            var processed = await BonusCalcContext.ProcessedWorkOrders.AsNoTracking().SingleAsync();
+            processed.WorkOrderId.Should().Be(WorkOrderId);
+            processed.OperativeId.Should().Be(OperativeId);
         }
 
         private async Task Process(SQSEvent.SQSMessage sqsMessage)
