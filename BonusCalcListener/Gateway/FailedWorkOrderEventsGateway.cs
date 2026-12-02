@@ -2,12 +2,16 @@ using BonusCalcListener.Domain;
 using BonusCalcListener.Gateway.Interfaces;
 using BonusCalcListener.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using System;
 using System.Threading.Tasks;
 
 namespace BonusCalcListener.Gateway
 {
     public class FailedWorkOrderEventsGateway : IFailedWorkOrderEventsGateway
     {
+        // Recorded as who resolved a failure when a later event for the work order succeeds
+        public const string ResolvedByListener = "bonuscalc-listener";
+
         private readonly BonusCalcContext _context;
 
         public FailedWorkOrderEventsGateway(BonusCalcContext context)
@@ -28,7 +32,7 @@ namespace BonusCalcListener.Gateway
             }
             else
             {
-                // Keep the latest event so it is the one reprocessed, and reopen the record if it had been resolved or dismissed
+                // Keep the latest event so it is the one reprocessed, and reopen the record if it had been resolved
                 existing.FailureReason = failure.FailureReason;
                 existing.ErrorMessage = failure.ErrorMessage;
                 existing.ClosedAt = failure.ClosedAt;
@@ -46,6 +50,21 @@ namespace BonusCalcListener.Gateway
             }
 
             await _context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        public async Task<bool> ResolveFailure(string workOrderId, string operativeId)
+        {
+            var pending = await _context.FailedWorkOrderEvents
+                .SingleOrDefaultAsync(f => f.WorkOrderId == workOrderId && f.OperativeId == operativeId && f.Status == FailedWorkOrderEventStatus.Pending)
+                .ConfigureAwait(false);
+
+            if (pending == null) return false;
+
+            pending.Status = FailedWorkOrderEventStatus.Resolved;
+            pending.ResolvedAt = DateTime.UtcNow;
+            pending.ResolvedBy = ResolvedByListener;
+
+            return true;
         }
     }
 }
