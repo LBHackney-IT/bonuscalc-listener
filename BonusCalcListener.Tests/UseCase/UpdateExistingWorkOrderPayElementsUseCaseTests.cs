@@ -339,6 +339,7 @@ namespace BonusCalcListener.Tests.UseCase
 
             // Assert
             VerifyFailureRecorded(message, FailedWorkOrderEventReason.TimesheetNotFound);
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.ResolveFailure(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
         }
 
         [Test]
@@ -355,6 +356,7 @@ namespace BonusCalcListener.Tests.UseCase
 
             // Assert
             VerifyFailureRecorded(message, FailedWorkOrderEventReason.OperativeNotFound);
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.ResolveFailure(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
             _mockTimesheetGateway.Verify(tsg => tsg.GetCurrentTimeSheetForOperative(It.IsAny<string>(), It.IsAny<DateTime?>()), Times.Never);
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
         }
@@ -416,6 +418,7 @@ namespace BonusCalcListener.Tests.UseCase
 
             // Act & Assert
             Assert.ThrowsAsync<InvalidOperationException>(() => _sut.ProcessMessageAsync(BonusCalcTestDataFactory.ValidMessage(), _sqsMessage));
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.ResolveFailure(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
         }
 
@@ -440,6 +443,7 @@ namespace BonusCalcListener.Tests.UseCase
             // Assert
             _operativesGatewayMock.Verify(g => g.ActivateOperative(message.EventData.OperativePrn), Times.Once);
             VerifyFailureRecorded(message, FailedWorkOrderEventReason.TimesheetNotFound);
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.ResolveFailure(It.IsAny<string>(), It.IsAny<string>()), Times.Never);
             _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
         }
 
