@@ -88,6 +88,20 @@ namespace BonusCalcListener.UseCase
                 return;
             }
 
+            // Ignore DRS parking operatives (those with a payroll number starting with 'B', e.g. B00005)
+            if (data.OperativePrn.StartsWith("B"))
+            {
+                _logger.LogInformation("WorkOrder {WorkOrderId} will not be recorded because the operative is a parking operative: {OperativePrn}", data.WorkOrderId, data.OperativePrn);
+                return;
+            }
+
+            // Surveying jobs (contractor H12) are not part of the bonus scheme
+            if (data.ContractorReference == ContractorReference.Surveying)
+            {
+                _logger.LogInformation("WorkOrder {WorkOrderId} will not be recorded because it is a surveying job. ContractorReference: {ContractorReference}; OperativePrn: {OperativePrn}", data.WorkOrderId, data.ContractorReference, data.OperativePrn);
+                return;
+            }
+
             // Check the operative has been set up in bonuscalc - timesheets are only created for known operatives
             var operative = await _operativesGateway.GetOperative(data.OperativePrn);
 
