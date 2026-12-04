@@ -173,6 +173,60 @@ namespace BonusCalcListener.Tests.UseCase
             _operativesGatewayMock.Verify(m => m.ActivateOperative(It.IsAny<string>()), Times.Never);
         }
 
+        [TestCase("B00005")]
+        [TestCase("B00003")]
+        [TestCase("B")]
+        public void WhenOperativeIsParkingOperativeDoesNothing(string payrollNumber)
+        {
+            _mockDbSaver.Setup(db => db.SaveChangesAsync())
+                .Verifiable();
+
+            var message = BonusCalcTestDataFactory.ValidMessage();
+            message.EventData.OperativePrn = payrollNumber;
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, _sqsMessage));
+
+            // Assert
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+            _logger.Verify(logger => logger.Log(
+                    It.Is<LogLevel>(logLevel => logLevel == LogLevel.Information),
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((@object, @type) => @object.ToString() == $"WorkOrder {message.EventData.WorkOrderId} will not be recorded because the operative is a parking operative: {payrollNumber}" && @type.Name == "FormattedLogValues"),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+                Times.Once);
+
+            _operativesGatewayMock.Verify(m => m.GetOperative(It.IsAny<string>()), Times.Never);
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.RecordFailure(It.IsAny<FailedWorkOrderEvent>()), Times.Never);
+        }
+
+        [Test]
+        public void WhenJobIsSurveyingDoesNothing()
+        {
+            _mockDbSaver.Setup(db => db.SaveChangesAsync())
+                .Verifiable();
+
+            var message = BonusCalcTestDataFactory.ValidMessage();
+            message.EventData.ContractorReference = ContractorReference.Surveying;
+
+            // Act
+            Assert.DoesNotThrowAsync(() => _sut.ProcessMessageAsync(message, _sqsMessage));
+
+            // Assert
+            _mockDbSaver.Verify(db => db.SaveChangesAsync(), Times.Never);
+            _logger.Verify(logger => logger.Log(
+                    It.Is<LogLevel>(logLevel => logLevel == LogLevel.Information),
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((@object, @type) => @object.ToString() == $"WorkOrder {message.EventData.WorkOrderId} will not be recorded because it is a surveying job. ContractorReference: {ContractorReference.Surveying}; OperativePrn: {message.EventData.OperativePrn}" && @type.Name == "FormattedLogValues"),
+                    It.IsAny<Exception>(),
+                    It.IsAny<Func<It.IsAnyType, Exception, string>>()),
+                Times.Once);
+
+            _operativesGatewayMock.Verify(m => m.GetOperative(It.IsAny<string>()), Times.Never);
+            _failedWorkOrderEventsGatewayMock.Verify(g => g.RecordFailure(It.IsAny<FailedWorkOrderEvent>()), Times.Never);
+        }
+
         [Test]
         public void ShouldAddPayElementWithNoAccessRequest()
         {
