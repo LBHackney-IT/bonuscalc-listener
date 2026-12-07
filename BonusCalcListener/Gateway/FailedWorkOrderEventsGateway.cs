@@ -41,7 +41,7 @@ namespace BonusCalcListener.Gateway
                 existing.SqsMessageId = failure.SqsMessageId;
                 existing.MessageGroupId = failure.MessageGroupId;
                 existing.MessageBody = failure.MessageBody;
-                existing.Status = FailedWorkOrderEventStatus.Pending;
+                existing.Status = failure.Status;
                 // Not currently 
                 existing.AttemptCount++;
                 existing.LastFailedAt = failure.LastFailedAt;
@@ -54,15 +54,15 @@ namespace BonusCalcListener.Gateway
 
         public async Task<bool> ResolveFailure(string workOrderId, string operativeId)
         {
-            var pending = await _context.FailedWorkOrderEvents
-                .SingleOrDefaultAsync(f => f.WorkOrderId == workOrderId && f.OperativeId == operativeId && f.Status == FailedWorkOrderEventStatus.Pending)
+            var unresolved = await _context.FailedWorkOrderEvents
+                .SingleOrDefaultAsync(f => f.WorkOrderId == workOrderId && f.OperativeId == operativeId && f.Status != FailedWorkOrderEventStatus.Resolved)
                 .ConfigureAwait(false);
 
-            if (pending == null) return false;
+            if (unresolved == null) return false;
 
-            pending.Status = FailedWorkOrderEventStatus.Resolved;
-            pending.ResolvedAt = DateTime.UtcNow;
-            pending.ResolvedBy = ResolvedByListener;
+            unresolved.Status = FailedWorkOrderEventStatus.Resolved;
+            unresolved.ResolvedAt = DateTime.UtcNow;
+            unresolved.ResolvedBy = ResolvedByListener;
 
             return true;
         }

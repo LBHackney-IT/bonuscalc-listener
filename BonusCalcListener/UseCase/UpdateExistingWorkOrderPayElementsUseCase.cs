@@ -117,14 +117,19 @@ namespace BonusCalcListener.UseCase
                 return;
             }
 
-            // An archived operative who is still receiving work is still working, so unarchive them.
-            // This means they are included when the next bonus period's timesheets are created.
+            // Archived operatives are not processed. This is treated as a configuration matter rather than an error,
+            // but the work order is still recorded in case they were archived by mistake
             if (operative.IsArchived)
             {
-                _logger.LogWarning("Operative {OperativePrn} is archived but has received work order {WorkOrderId}. Attempting to unarchive them",
-                    data.OperativePrn, data.WorkOrderId);
+                _logger.LogWarning("Operative {OperativePrn} is archived, so work order {WorkOrderId} has not been processed. Recording it as a failed work order event. ClosedTime: {ClosedTime}; StatusCode: {StatusCode}; MessageId: {MessageId}; EventId: {EventId}",
+                    data.OperativePrn, data.WorkOrderId, data.ClosedTime, data.WorkOrderStatusCode, messageId, message.Id);
 
-                await _operativesGateway.ActivateOperative(data.OperativePrn);
+                var failure = message.ToFailedWorkOrderEvent(
+                    sqsMessage, FailedWorkOrderEventReason.OperativeArchived, $"Operative {data.OperativePrn} is archived");
+                failure.Status = FailedWorkOrderEventStatus.Skipped;
+
+                await _failedWorkOrderEventsGateway.RecordFailure(failure);
+                return;
             }
 
             // Get the timesheet based on the operative id and closed time of the work order
