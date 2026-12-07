@@ -46,57 +46,5 @@ namespace BonusCalcListener.Tests.Gateway
             // Assert
             result.Should().BeNull();
         }
-
-        [Test]
-        public async Task ActivatesOperativeIfArchivedOperativeFound()
-        {
-            // Arrange
-            await ArchiveOperative("123456");
-
-            // Act
-            await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
-
-            // Assert
-            var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
-            operative.IsArchived.Should().BeFalse();
-            operative.Name.Should().Be("An Operative");
-            operative.EmailAddress.Should().Be("test@test.gov.uk");
-        }
-
-        [Test]
-        public async Task LeavesOperativeActiveIfNotArchived()
-        {
-            // Act
-            await _classUnderTest.ActivateOperative("123456").ConfigureAwait(false);
-
-            // Assert
-            var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
-            operative.IsArchived.Should().BeFalse();
-        }
-
-        [Test]
-        public async Task ThrowsIfOperativeNotFound()
-        {
-            // Arrange
-            await ArchiveOperative("123456");
-
-            // Act
-            Func<Task> act = () => _classUnderTest.ActivateOperative("MISSING");
-
-            // Assert
-            await act.Should().ThrowAsync<InvalidOperationException>()
-                .WithMessage("Could not unarchive operative MISSING because they do not exist in bonuscalc");
-
-            var operative = await BonusCalcContext.Operatives.AsNoTracking().SingleAsync(o => o.Id == "123456");
-            operative.IsArchived.Should().BeTrue();
-        }
-
-        private async Task ArchiveOperative(string operativeId)
-        {
-            var operative = await BonusCalcContext.Operatives.SingleAsync(o => o.Id == operativeId);
-            operative.IsArchived = true;
-            await BonusCalcContext.SaveChangesAsync();
-            BonusCalcContext.ChangeTracker.Clear();
-        }
     }
 }
